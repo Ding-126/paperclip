@@ -1,6 +1,7 @@
 import { readConfigFile } from "./config-file.js";
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
+import os from "node:os";
 import { resolve } from "node:path";
 import { config as loadDotenv } from "dotenv";
 import { resolvePaperclipEnvPath } from "./paths.js";
@@ -29,6 +30,29 @@ import {
   resolveDefaultStorageDir,
   resolveHomeAwarePath,
 } from "./home-paths.js";
+
+/** pnpm dev 会重写 PATH，仅保留 node_modules/.bin；Hermes 适配器检测需要 python3>=3.10。 */
+function prependLocalDevToolingPaths(): void {
+  const home = os.homedir();
+  const prefixes = [
+    resolve(home, "miniconda3/bin"),
+    resolve(home, ".hermes/node/bin"),
+    resolve(home, ".local/bin"),
+  ].filter((dir) => existsSync(dir));
+  if (prefixes.length === 0) return;
+
+  const delimiter = pathDelimiter();
+  const current = process.env.PATH ?? "";
+  const parts = current.split(delimiter).filter(Boolean);
+  const merged = [...prefixes, ...parts.filter((part) => !prefixes.includes(part))];
+  process.env.PATH = merged.join(delimiter);
+}
+
+function pathDelimiter(): string {
+  return process.platform === "win32" ? ";" : ":";
+}
+
+prependLocalDevToolingPaths();
 
 const PAPERCLIP_ENV_FILE_PATH = resolvePaperclipEnvPath();
 if (existsSync(PAPERCLIP_ENV_FILE_PATH)) {
